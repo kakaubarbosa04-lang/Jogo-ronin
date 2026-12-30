@@ -93,6 +93,38 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
+		<script>
+// Arquivos grandes divididos em pedacos (<25MB) pro upload web do GitHub.
+// Intercepta o fetch do Godot, baixa os pedacos e remonta em memoria.
+(function () {
+	const PARTS = {"index.wasm": ["index.wasm.part1", "index.wasm.part2"], "index.pck": ["index.pck.part1", "index.pck.part2"]};
+	const cache = {};
+	const realFetch = window.fetch.bind(window);
+	function remontar(nome) {
+		if (!cache[nome]) {
+			cache[nome] = Promise.all(PARTS[nome].map(function (p) {
+				return realFetch(p).then(function (r) {
+					if (!r.ok) throw new Error('Falha ao baixar ' + p);
+					return r.arrayBuffer();
+				});
+			})).then(function (bufs) {
+				return new Blob(bufs, { type: nome.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' });
+			});
+		}
+		return cache[nome];
+	}
+	window.fetch = function (input, init) {
+		const url = typeof input === 'string' ? input : (input && input.url) || '';
+		const nome = url.split('?')[0].split('/').pop();
+		if (PARTS[nome]) {
+			return remontar(nome).then(function (blob) {
+				return new Response(blob, { status: 200, headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) } });
+			});
+		}
+		return realFetch(input, init);
+	};
+})();
+</script>
 		<script src="index.js"></script>
 		<script>
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":43884752,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
